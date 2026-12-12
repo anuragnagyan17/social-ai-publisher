@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Platform {
+  FACEBOOK
+  INSTAGRAM
+}
+
+enum PostStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  QUEUED
+  SCHEDULED
+  PROCESSING
+  PUBLISHED
+  FAILED
+}
+
+model User {
+  id               String            @id @default(cuid())
+  email            String            @unique
+  passwordHash     String
+  name             String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  businessProfiles BusinessProfile[]
+  approvalActions  ApprovalHistory[]
+}
+
+model BusinessProfile {
+  id            String         @id @default(cuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  industry      String?
+  brandVoice    String?
+  targetAudience String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  contentDrafts ContentDraft[]
+  posts         Post[]
+}
+
+model ContentDraft {
+  id                String            @id @default(cuid())
+  businessProfileId String
+  businessProfile   BusinessProfile   @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
+  platform          Platform
+  prompt            String?
+  caption           String
+  mediaUrl          String?
+  status            PostStatus        @default(DRAFT)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  approvalHistory   ApprovalHistory[]
+  posts             Post[]
+}
+
+model ApprovalHistory {
+  id              String       @id @default(cuid())
+  contentDraftId  String
+  contentDraft    ContentDraft @relation(fields: [contentDraftId], references: [id], onDelete: Cascade)
+  reviewerId      String?
+  reviewer        User?        @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
+  action          String
+  status          PostStatus
+  previousContent String?
+  newContent      String?
+  comment         String?
+  createdAt       DateTime     @default(now())
+}
+
+model Post {
+  id                String          @id @default(cuid())
+  businessProfileId String
+  businessProfile   BusinessProfile @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
+  contentDraftId    String?
+  contentDraft      ContentDraft?   @relation(fields: [contentDraftId], references: [id], onDelete: SetNull)
+  platform          Platform
+  caption           String
+  mediaUrl          String?
+  status            PostStatus      @default(SCHEDULED)
+  scheduledAt       DateTime?
+  publishedAt       DateTime?
+  externalPostId    String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  publishJobs       PublishJob[]
+}
+
+model PublishJob {
+  id             String     @id @default(cuid())
+  postId         String
+  post           Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  bullJobId      String?
+  idempotencyKey String?
+  status         PostStatus @default(QUEUED)
+  attempts       Int        @default(0)
+  lastError      String?
+  scheduledAt    DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+}
